@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "boomflow-cadence": {
+      "command": "boomflow-cadence-mcp",
+      "args": ["serve", "--readonly"]
+    }
+  }
+}

@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cadence · 网络对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:3vw;max-width:1600px;background:#eef3f6;color:#182f40;font:15px/1.6 "Microsoft YaHei",sans-serif}header,nav{display:flex;align-items:center;flex-wrap:wrap;gap:12px}header{justify-content:space-between}h1{font-size:26px;margin:0}h2{font-size:17px;margin:0}small{color:#496573}select,button{font:inherit;padding:7px 12px;border:1px solid #ccdce3;border-radius:6px;background:white;color:inherit}select{max-width:260px}button{cursor:pointer}nav{margin:20px 0}main{display:grid;grid-template-columns:1fr 1.4fr;gap:16px}section{background:white;border:1px solid #d6e1e8;border-radius:12px;min-width:0;overflow:hidden}article{padding:15px 20px;overflow-wrap:anywhere}canvas{display:block;width:100%;height:42vh;background:#102331}#stats{font-weight:600;color:#006b68}#detail{margin:14px 0;max-height:300px;overflow:auto}table{border-collapse:collapse;width:100%;font:14px/2 Consolas,monospace}td,th{padding:4px 12px;border-bottom:1px solid #ecf1f4;text-align:left}th{position:sticky;top:0;background:#f9fbfc}p{margin:6px 0}summary{cursor:pointer;padding:12px 20px}@media(max-width:780px){main{grid-template-columns:1fr}canvas{height:32vh}}
+</style>
+<header><h1>Cadence · 网络对照</h1><small id="total"></small></header>
+<nav>网络 <select id="net"></select><button id="prev">上一条</button><button id="next">下一条</button><button id="zoom">查看全局走线</button><span id="stats"></span></nav>
+<main><section><article><h2>OrCAD · 原理图导线</h2><small id="page"></small></article><canvas id="sch"></canvas><article id="refs"></article></section>
+<section><article><h2>Allegro · PCB 走线</h2><small>顶层橙色　底层蓝色　其他层紫色　过孔绿色</small></article><canvas id="pcb"></canvas><article id="pads"></article></section></main>
+<section id="detail"><summary id="title"></summary><table><thead><tr><th>层</th><th>起点 X / Y</th><th>终点 X / Y</th><th>线宽</th><th>段长</th></tr></thead><tbody id="rows"></tbody></table></section>
+<small>按网络名精确对照。原理图显示所选网络首个关联页的标量导线和端口名，省略器件符号。PCB 仅统计有网络且宽度大于零的直线图元，未计弧线、铜皮或孔深。线段顺序是导出顺序，不能据此判定电流方向或布线先后。</small>
+<script>
+const d=/*DATA*/, el=id=>document.getElementById(id), put=(id,s)=>el(id).textContent=s, sel=el('net');
+let all=false;
+const names=a=>new Set(a.map(x=>x[0])), brd=names([...d.lines,...d.pins,...d.vias]), sch=names([...d.wires,...d.ports]);
+const list=[...new Set([...brd,...sch])].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+for(const n of list)sel.add(new Option(n+(brd.has(n)&&sch.has(n)?'':' · 单侧'),n));
+const first=list.find(n=>brd.has(n)&&sch.has(n)&&d.lines.some(a=>a[0]===n));if(first)sel.value=first;
+put('total',d.pages.length+' 页原理图　'+d.lines.length+' 段 PCB 直线　'+d.vias.length+' 个过孔　'+[...brd].filter(n=>sch.has(n)).length+' 个同名网络');
+function draw(id,lines,pins,vias,focus,board){
+const c=el(id),w=c.clientWidth,h=c.clientHeight;c.width=w*2;c.height=h*2;const ctx=c.getContext('2d');ctx.scale(2,2);
+let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+function point(x,y){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}
+for(const [n,,x,y,X,Y] of lines)if(n===focus||board&&all){point(x,y);point(X,Y)}
+for(const [n,,x,y] of [...pins,...vias])if(n===focus||board&&all)point(x,y);
+ctx.font='14px sans-serif';ctx.fillStyle='#abc2d2';if(!isFinite(l)){ctx.fillText('此侧没有可显示的几何数据',24,46);return}
+const s=Math.min((w-124)/Math.max(1,r-l),(h-90)/Math.max(1,b-t)),px=x=>w/2+(x-(l+r)/2)*s,py=y=>h/2+(board?-1:1)*(y-(b+t)/2)*s;
+ctx.lineCap='round';
+for(const on of [false,true])for(const [n,layer,x,y,X,Y,width] of lines){
+if((n===focus)!==on)continue;
+ctx.strokeStyle=!on?'#294455':!board?'#5eead4':layer==='TOP'?'#ffa55b':layer==='BOTTOM'?'#64b5ff':'#bf9aff';
+ctx.lineWidth=on?board?Math.max(2,Math.min(width*s,12)):3:1;ctx.beginPath();ctx.moveTo(px(x),py(y));ctx.lineTo(px(X),py(Y));ctx.stroke()}
+for(const [n,ref,x,y] of [...pins,...vias])if(n===focus){ctx.fillStyle='#102331';ctx.strokeStyle='#8df9ca';ctx.lineWidth=2;ctx.beginPath();ctx.arc(px(x),py(y),5,0,7);ctx.fill();ctx.stroke()}
+for(const [n,ref,x,y] of pins)if(n===focus){ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText(ref,px(x),py(y)-12)}
+}
+function show(){
+const n=sel.value,match=x=>x[0]===n,ls=d.lines.filter(match),ps=d.pins.filter(match),vs=d.vias.filter(match),ws=d.wires.filter(match),rs=d.ports.filter(match);
+const page=ws[0]?.[1]||rs[0]?.[1];
+draw('sch',d.wires.filter(x=>x[1]===page),[],[],n,false);draw('pcb',d.lines,d.pins,d.vias,n,true);
+put('page',(page||'无对应页')+' · '+ws.length+' 段关联导线'+(d.ambiguous?' · 含总线或复用对象，需核对':''));
+put('refs','原理图端口　'+(rs.map(x=>x[2]).join('、')||'未匹配'));put('pads','PCB 焊盘　'+(ps.map(x=>x[1]).join('、')||'未匹配'));
+const len=a=>Math.hypot(a[2]-a[4],a[3]-a[5]);put('stats',ls.length+' 段直线　'+vs.length+' 个过孔　直线合计 '+ls.reduce((v,a)=>v+len(a),0).toFixed(3)+' '+d.unit);
+put('title','线段明细 · '+d.unit);el('rows').replaceChildren();
+for(const a of ls.slice(0,1000)){let row=el('rows').insertRow();for(const v of [a[1],a[2]+' / '+a[3],a[4]+' / '+a[5],a[6],len(a).toFixed(3)])row.insertCell().textContent=v}
+if(ls.length>1000)put('title','线段明细 · 仅列前 1000 段 · '+d.unit)
+}
+sel.onchange=show;for(const [k,v] of [['prev',-1],['next',1]])el(k).onclick=()=>{sel.selectedIndex=(sel.selectedIndex+v+list.length)%list.length;show()};
+el('zoom').onclick=()=>{all=!all;put('zoom',all?'聚焦网络':'查看全局走线');show()};window.onresize=show;show()
+</script></html>

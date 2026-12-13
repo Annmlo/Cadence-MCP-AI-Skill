@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cadence MCP AI Skill"
+  short_description: "只读连接 OrCAD 与 Allegro，核对原理图网络和 PCB 走线"
+  default_prompt: "使用 $cadence-mcp-ai-skill 只读检查 Cadence 连接并对照指定网络。"
